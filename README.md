@@ -109,16 +109,19 @@ US$100 into NZD
 
 ```
 20% of $500          // $100
+20% of 500           // 100
 10% off $30          // $27
 50% on $100          // $150
 100 + 20%            // 120 (adds 20%)
 100 - 20%            // 80 (subtracts 20%)
+20% * 2              // 40%
 ```
 
 ### Percentage queries
 
 ```
 50 is what % of 200         // 25%
+50cm is what % of 1m        // 50%
 50 is 25% of what           // 200
 100 to 150 is what %        // 50%
 30 is 25% off what          // 40
@@ -143,7 +146,8 @@ transport: $3.50 * days
 
 ### Aggregation
 
-Each of these consumes the `:` variables since the last aggregation.
+Each of these consumes the `:` variables since the last aggregation or `---` line.
+Values in different units or currencies combine the same way as `+`.
 
 ```
 sum        // or total — sums all : variables since last sum
@@ -152,6 +156,12 @@ minimum    // or lowest
 maximum    // or highest
 count      // how many values
 prev + 5   // previous result
+```
+
+```
+a: 5km
+b: 500m
+sum        // 5.5 km
 ```
 
 ## Unit conversions
@@ -177,10 +187,12 @@ Convert between units with `in`, `to`, `into`, or `as`.
 | Data        | b/bytes, kb, mb, gb, tb                                       |
 | Time        | ms, sec/seconds, min/minutes, hr/hours, day/days, week/weeks   |
 | Speed       | km/h (kph, kmh, kmph, kilometers per hour), mph (miles per hour), m/s (mps, meters per second), ft/s (fps, feet per second), kn/knot/knots |
-| Temperature | celsius/c, fahrenheit/f, kelvin/k                             |
+| Temperature | celsius/c, fahrenheit/f, kelvin                                |
 
-Results stay in metric by default, but units like `lb`, `oz` and `sqft` are kept when
+Results stay in metric by default, but units like `lb`, `oz`, `ft`, `mi` and `sqft` are kept when
 you use them: `5 lb + 3 lb` is `8 lb`, while `20kg plus 1900g` is `21.9 kg`.
+
+Two lengths multiply to an area: `5m * 3m` is `15 m²`, and `10ft * 10ft` is `100 ft²`.
 
 Volume and mass units can be cross-converted using water density (1 ml = 1 g):
 
@@ -250,5 +262,26 @@ weeks in 4 years       // 208.71
 ```
 // This is a comment
 "normal price $65"     // quoted text is treated as a comment
----                    // separator line
+---                    // separator line, starts a new section for sum
 ```
+
+Keywords work in any casing, so `Sum` and `5 km In miles` also work.
+A name that is not defined, or a sum of different kinds of value such as `5km + 3kg`, shows no result.
+
+## Copy and paste
+
+Copy puts each line and its result on one line, with a tab between them, so the text pastes into a spreadsheet as two columns.
+When you paste that text back, the results are removed.
+
+## Tests
+
+Regression tests for the parser and evaluator.
+They need Node only, and no install step.
+
+```
+node test/run.js
+```
+
+The tests pin the currency and the exchange rates, so a result does not change
+with the machine that runs them.
+Add a case to `test/cases.js` when you change the grammar.

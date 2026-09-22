@@ -151,7 +151,10 @@ function loadSheets() {
 }
 
 function saveSheets() {
-  localStorage.setItem(SHEETS_KEY, JSON.stringify(state.sheets));
+  // Storage can be full or blocked; the sheet stays in the URL hash either way
+  try {
+    localStorage.setItem(SHEETS_KEY, JSON.stringify(state.sheets));
+  } catch {}
   syncHash();
 }
 
@@ -356,9 +359,7 @@ function shareSheet() {
   const sheet = getActiveSheet();
   if (!sheet) return;
   const content = encodeContent(sheet.content);
-  const url = `${location.origin}#${content}`;
-  navigator.clipboard.writeText(url);
-  showToast();
+  copyToClipboard(`${location.origin}${location.pathname}#${content}`);
 }
 
 function deleteSheet(id) {
@@ -395,9 +396,12 @@ function getSelectedLineRange() {
   return { start, end };
 }
 
+// The toast confirms the copy, so it shows only when the copy worked
 async function copyToClipboard(text) {
-  await navigator.clipboard.writeText(text);
-  showToast();
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast();
+  } catch {}
 }
 
 function showToast() {
@@ -432,6 +436,7 @@ themeToggle.addEventListener('click', () => {
   document.startViewTransition(() => applyTheme(next));
 });
 
+// Each line gets its result after a tab. Not a comma: results like "1,000" hold commas
 textarea.addEventListener('copy', (e) => {
   const results = evaluate(textarea.value);
   const lines = textarea.value.split('\n');
@@ -439,7 +444,7 @@ textarea.addEventListener('copy', (e) => {
   const enriched = lines.map((line, i) => {
     if (i < start || i > end) return line;
     const formatted = formatResult(results[i]);
-    return formatted ? `${line},${formatted}` : line;
+    return formatted ? `${line}\t${formatted}` : line;
   });
   e.clipboardData.setData('text/plain', enriched.slice(start, end + 1).join('\n'));
   e.preventDefault();
@@ -447,15 +452,15 @@ textarea.addEventListener('copy', (e) => {
 
 textarea.addEventListener('paste', (e) => {
   const pasted = e.clipboardData.getData('text/plain');
-  if (!pasted.includes(',')) return; // no commas, nothing to strip
+  if (!pasted.includes('\t')) return; // no tabs, nothing to strip
   const { grammar } = getGrammarAndSemantics();
   const stripped = pasted.split('\n').map(line => {
-    if (!line.includes(',')) return line;
+    if (!line.includes('\t')) return line;
     const trimmed = line.trim();
     if (!trimmed || grammar.match(trimmed).succeeded()) return line;
-    // Line doesn't parse — try stripping from each comma position (right to left)
+    // Line doesn't parse - try stripping from each tab position (right to left)
     for (let i = line.length - 1; i >= 0; i--) {
-      if (line[i] !== ',') continue;
+      if (line[i] !== '\t') continue;
       const candidate = line.slice(0, i);
       if (candidate.trim() && grammar.match(candidate.trim()).succeeded()) return candidate;
     }

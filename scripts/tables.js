@@ -81,6 +81,7 @@ const SPELLINGS = {
   // temperature
   c: ['celsius', 'c'],
   f: ['fahrenheit', 'f'],
+  // "k" is the thousands suffix, so kelvin keeps the long spelling only
   k: ['kelvin'],
 };
 
@@ -113,10 +114,11 @@ export const UNIT_SPELLINGS = Object.values(SPELLINGS)
   .sort((a, b) => b.length - a.length || a.localeCompare(b));
 
 // Which units a result may be rescaled into automatically (e.g. 20kg + 1900g -> 21.9 kg).
-// Imperial mass and the smaller area units are conversion-only: they'd otherwise win
-// the "largest unit >= 1" contest and turn 21900g into 3.45 stone.
+// Imperial mass, imperial length and the smaller area units are conversion-only: they'd
+// otherwise win the "largest unit >= 1" contest and turn 21900g into 3.45 stone.
 const AUTO_UNITS = {
   mass: ['mg', 'g', 'kg', 't'],
+  length: ['mm', 'cm', 'm', 'km'],
   area: ['sqm', 'ha', 'sqkm'],
 };
 
@@ -126,6 +128,9 @@ for (const [group, units] of Object.entries(UNIT_GROUPS)) {
   const allowed = AUTO_UNITS[group] || Object.keys(units);
   SORTED_UNITS[group] = allowed.map(u => [u, units[u]]).sort((a, b) => b[1] - a[1]);
 }
+
+// The area unit for a length unit squared, used when both sides share the unit
+export const LENGTH_TO_AREA = { m: 'sqm', km: 'sqkm', ft: 'sqft', mi: 'sqmi' };
 
 // How a canonical unit is written in results
 export const UNIT_DISPLAY = {

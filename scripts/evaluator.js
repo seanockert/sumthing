@@ -1,8 +1,16 @@
 import { grammarSource } from './grammar.js';
 import { convertCurrency, getDefaultCurrencyCode, resolveSymbol, currencyPrefix } from './currency.js';
 import {
-  UNIT_GROUPS, TEMP_CONVERSIONS, UNIT_TO_GROUP, SORTED_UNITS, normalizeUnit, TZ_MAP,
+  UNIT_GROUPS, TEMP_CONVERSIONS, UNIT_TO_GROUP, SORTED_UNITS, LENGTH_TO_AREA, normalizeUnit, TZ_MAP,
 } from './tables.js';
+
+// Thrown when a line has no sensible value, e.g. "5km + 3kg" or an unknown
+// name. evaluate() catches it and shows no result for that line.
+class NoResult extends Error {}
+
+function noResult() {
+  throw new NoResult();
+}
 
 function toBase(value, unit) {
   const u = normalizeUnit(unit);
@@ -48,6 +56,17 @@ function result(value, prefix = '', unit = null, unitGroup = null, currencyCode 
   return r;
 }
 
+function percentResult(value) {
+  const r = result(value);
+  r.isPercent = true;
+  return r;
+}
+
+// A number with no unit, currency or percent
+function isPlain(r) {
+  return !r.unitGroup && !r.prefix && !r.isPercent;
+}
+
 function dateResult(ms) {
   return { value: ms, prefix: '', unit: null, unitGroup: null, isDate: true };
 }
@@ -86,24 +105,41 @@ function mergeUnits(a, b) {
   return null;
 }
 
+// Puts a and b on one scale: a's currency, or the base unit of their group.
+// Different kinds of value ("5km + 3kg", "$5 + 3km") have no common scale.
+function align(a, b) {
+  if (a.currencyCode || b.currencyCode) {
+    if ((!a.currencyCode && a.unitGroup) || (!b.currencyCode && b.unitGroup)) noResult();
+    const bValue = a.currencyCode && b.currencyCode && a.currencyCode !== b.currencyCode
+      ? convertCurrency(b.value, b.currencyCode, a.currencyCode) ?? noResult()
+      : b.value;
+    return { a: a.value, b: bValue, unitGroup: 'currency' };
+  }
+  const merged = mergeUnits(a, b);
+  if (merged) return { a: merged.aBase, b: merged.bBase, unitGroup: merged.unitGroup };
+  if (a.unitGroup || b.unitGroup) noResult();
+  return { a: a.value, b: b.value, unitGroup: null };
+}
+
 function combineResults(a, b, subtract = false) {
   const op = subtract ? (x, y) => x - y : (x, y) => x + y;
   const prefix = a.prefix || b.prefix;
-  if (a.currencyCode && b.currencyCode && a.currencyCode !== b.currencyCode) {
-    const bConverted = convertCurrency(b.value, b.currencyCode, a.currencyCode);
-    if (bConverted !== null) {
-      return result(op(a.value, bConverted), a.prefix || currencyPrefix(a.currencyCode), null, 'currency', a.currencyCode);
-    }
+  if (a.isPercent && b.isPercent) return percentResult(op(a.value, b.value));
+  const { a: x, b: y, unitGroup } = align(a, b);
+  if (unitGroup === 'currency') {
+    return result(op(x, y), prefix, null, 'currency', a.currencyCode || b.currencyCode);
   }
-  if (a.currencyCode || b.currencyCode) {
-    return result(op(a.value, b.value), prefix, null, 'currency', a.currencyCode || b.currencyCode);
+  if (unitGroup) {
+    const best = bestUnit(op(x, y), unitGroup, a.unit || b.unit);
+    return result(best.value, prefix, best.unit, unitGroup);
   }
-  const merged = mergeUnits(a, b);
-  if (merged) {
-    const best = bestUnit(op(merged.aBase, merged.bBase), merged.unitGroup, a.unit || b.unit);
-    return result(best.value, prefix, best.unit, merged.unitGroup);
-  }
-  return result(op(a.value, b.value), prefix);
+  return result(op(x, y), prefix);
+}
+
+// Negative when a < b
+function compareResults(a, b) {
+  const { a: x, b: y } = align(a, b);
+  return x - y;
 }
 
 function multiplyResults(a, b) {
@@ -117,6 +153,17 @@ function multiplyResults(a, b) {
     const timeHr = toBase(tm.value, tm.unit).value / 3600;
     return result(speedKph * timeHr, prefix, 'km', 'length');
   }
+  // length x length = area, kept in the input unit when both sides agree
+  if (a.unitGroup === 'length' && b.unitGroup === 'length') {
+    const sqm = toBase(a.value, a.unit).value * toBase(b.value, b.unit).value / 1e6;
+    const prefer = a.unit === b.unit ? LENGTH_TO_AREA[a.unit] : null;
+    const best = bestUnit(sqm, 'area', prefer);
+    return result(best.value, prefix, best.unit, 'area');
+  }
+  // A percent scaled by a plain number stays a percent: 20% * 2 is 40%
+  if ((a.isPercent && (b.isPercent || isPlain(b))) || (b.isPercent && isPlain(a))) {
+    return percentResult(a.value * b.value);
+  }
   if (a.unitGroup && b.unitGroup) {
     return result(a.value * b.value, prefix, a.unit, a.unitGroup, a.currencyCode);
   }
@@ -125,14 +172,15 @@ function multiplyResults(a, b) {
 }
 
 function divideResults(a, b) {
-  const prefix = a.prefix || b.prefix;
+  // Only the dividend's currency carries: 100 / $4 is a plain 25
+  const prefix = a.prefix;
   if (a.currencyCode && b.currencyCode) {
     if (a.currencyCode !== b.currencyCode) {
-      const bConverted = convertCurrency(b.value, b.currencyCode, a.currencyCode);
-      if (bConverted !== null) return result(a.value / bConverted, '');
+      return result(a.value / (convertCurrency(b.value, b.currencyCode, a.currencyCode) ?? noResult()), '');
     }
     return result(a.value / b.value, '');
   }
+  if (a.isPercent && isPlain(b)) return percentResult(a.value / b.value);
   if (a.unitGroup && a.unitGroup === b.unitGroup) {
     const merged = mergeUnits(a, b);
     return result(merged.aBase / merged.bBase, prefix);
@@ -150,8 +198,6 @@ function divideResults(a, b) {
   return result(a.value / b.value, prefix, a.unit, a.unitGroup, a.currencyCode);
 }
 
-const sumValues = vs => vs.reduce((a, b) => a + b, 0);
-
 export class State {
   constructor() {
     this.variables = new Map();
@@ -162,41 +208,48 @@ export class State {
   setVariable(name, type, res) {
     const entry = { type, ...res };
     this.variables.set(name, entry);
-    if (type === 'variable') this.sumAccumulator.push(entry);
+    if (type === 'variable') this.sumAccumulator.push(res);
   }
 
   getVariable(name) {
     const v = this.variables.get(name);
     if (!v) return null;
-    return result(v.value, v.prefix, v.unit, v.unitGroup, v.currencyCode);
+    const { type, ...res } = v;
+    return res;
   }
 
   // Aggregations consume the accumulator, so the next one starts fresh
-  aggregate(fn) {
+  takeEntries() {
     const entries = this.sumAccumulator;
     this.sumAccumulator = [];
-    let prefix = '', unit = null, unitGroup = null, currency = null, mixed = false;
-    for (const v of entries) {
-      if (v.prefix) prefix = v.prefix;
-      if (v.unit) { unit = v.unit; unitGroup = v.unitGroup; }
-      // Keep the code only while they agree, so yen totals print whole
-      if (v.currencyCode) {
-        if (currency && currency !== v.currencyCode) mixed = true;
-        currency = v.currencyCode;
-      }
-    }
-    return result(fn(entries.map(v => v.value)), prefix, unit, unitGroup, mixed ? null : currency);
+    return entries;
   }
 
-  computeSum() { return this.aggregate(sumValues); }
-  computeAverage() { return this.aggregate(vs => vs.length ? sumValues(vs) / vs.length : 0); }
-  computeMin() { return this.aggregate(vs => vs.length ? Math.min(...vs) : 0); }
-  computeMax() { return this.aggregate(vs => vs.length ? Math.max(...vs) : 0); }
+  // Same rules as "+": 5km and 500m sum to 5.5 km, and currencies convert
+  // into the first one
+  computeSum() {
+    const entries = this.takeEntries();
+    return entries.length ? entries.reduce((a, b) => combineResults(a, b)) : result(0);
+  }
+
+  computeAverage() {
+    const n = this.sumAccumulator.length;
+    const total = this.computeSum();
+    return n ? { ...total, value: total.value / n } : total;
+  }
+
+  computeMin() { return this.pick((a, b) => compareResults(a, b) < 0); }
+  computeMax() { return this.pick((a, b) => compareResults(a, b) > 0); }
+
+  // The entry that wins against all others, in its own unit
+  pick(isBetter) {
+    const entries = this.takeEntries();
+    if (!entries.length) return result(0);
+    return entries.reduce((best, v) => (isBetter(v, best) ? v : best));
+  }
 
   computeCount() {
-    const n = this.sumAccumulator.length;
-    this.sumAccumulator = [];
-    return result(n);
+    return result(this.takeEntries().length);
   }
 
   getPrevious() {
@@ -277,15 +330,20 @@ function convertUnits(val, targetUnitStr) {
 function evalCurrencyConversion(val, targetCodeNode) {
   const toCode = targetCodeNode.sourceString.trim().toLowerCase();
   const fromCode = val.currencyCode || getDefaultCurrencyCode();
-  const converted = convertCurrency(val.value, fromCode, toCode);
-  if (converted === null) return val;
+  const converted = convertCurrency(val.value, fromCode, toCode) ?? noResult();
   return result(converted, currencyPrefix(toCode), null, 'currency', toCode);
 }
 
 function normalizeAmPm(h, period) {
+  if (h < 1 || h > 12) noResult();
   if (period.toLowerCase() === 'pm' && h !== 12) return h + 12;
   if (period.toLowerCase() === 'am' && h === 12) return 0;
   return h;
+}
+
+function clockTime(hours, minutes) {
+  if (hours > 23 || minutes > 59) noResult();
+  return { hours, minutes };
 }
 
 // Seconds-based offset for "x from now" / "x ago"
@@ -306,31 +364,32 @@ export function getGrammarAndSemantics() {
     // --- Percentage queries ---
     PercentQuery_whatPercentOf(value, _is, _what, _pct, _of, total) {
       const s = this.args.state;
-      const v = value.eval(s);
-      const t = total.eval(s);
-      if (t.value === 0) return result(0, '', '%', null);
-      return result((v.value / t.value) * 100, '', '%', null);
+      const { a: v, b: t } = align(value.eval(s), total.eval(s));
+      if (t === 0) return result(0, '', '%', null);
+      return result((v / t) * 100, '', '%', null);
     },
     PercentQuery_isPercentOfWhat(knownResult, _is, pctExpr, _of, _what) {
       const s = this.args.state;
       const r = knownResult.eval(s);
       const p = pctExpr.eval(s);
       if (p.value === 0) return result(0, r.prefix);
-      return result(r.value / p.value, r.prefix, r.unit, r.unitGroup);
+      return result(r.value / p.value, r.prefix, r.unit, r.unitGroup, r.currencyCode);
     },
     PercentQuery_percentChange(from, _to, to, _is, _what, _pct) {
       const s = this.args.state;
-      const f = from.eval(s);
-      const t = to.eval(s);
-      if (f.value === 0) return result(0, '', '%', null);
-      return result(((t.value - f.value) / f.value) * 100, '', '%', null);
+      const { a: t, b: f } = align(to.eval(s), from.eval(s));
+      if (f === 0) return result(0, '', '%', null);
+      return result(((t - f) / f) * 100, '', '%', null);
     },
     PercentQuery_isPercentOffWhat(knownResult, _is, pctExpr, _off, _what) {
       const s = this.args.state;
       const r = knownResult.eval(s);
-      const factor = 1 - pctExpr.eval(s).value;
+      const p = pctExpr.eval(s);
+      // "30 is 25 off what" has no meaning without the %
+      if (!p.isPercent) noResult();
+      const factor = 1 - p.value;
       if (factor === 0) return result(0, r.prefix);
-      return result(r.value / factor, r.prefix, r.unit, r.unitGroup);
+      return result(r.value / factor, r.prefix, r.unit, r.unitGroup, r.currencyCode);
     },
 
     Calculation_inPercent(expr, _inKw, _aKw, _pctWord) {
@@ -394,13 +453,13 @@ export function getGrammarAndSemantics() {
       return timezoneResult(new Date(), tgtLabel, tgtIana);
     },
     timeLiteral_colonAmPm(hourNum, _colon, minNum, ampmNode) {
-      return { hours: normalizeAmPm(parseInt(hourNum.sourceString), ampmNode.sourceString), minutes: parseInt(minNum.sourceString) };
+      return clockTime(normalizeAmPm(parseInt(hourNum.sourceString), ampmNode.sourceString), parseInt(minNum.sourceString));
     },
     timeLiteral_colon24(hourNum, _colon, minNum) {
-      return { hours: parseInt(hourNum.sourceString), minutes: parseInt(minNum.sourceString) };
+      return clockTime(parseInt(hourNum.sourceString), parseInt(minNum.sourceString));
     },
     timeLiteral_bareAmPm(hourNum, ampmNode) {
-      return { hours: normalizeAmPm(parseInt(hourNum.sourceString), ampmNode.sourceString), minutes: 0 };
+      return clockTime(normalizeAmPm(parseInt(hourNum.sourceString), ampmNode.sourceString), 0);
     },
 
     // --- Arithmetic ---
@@ -421,7 +480,7 @@ export function getGrammarAndSemantics() {
       const s = this.args.state;
       const l = left.eval(s);
       const r = right.eval(s);
-      const opStr = op.sourceString.trim();
+      const opStr = op.sourceString.trim().replace(/\s+/g, ' ');
       const isDiv = opStr === '/' || opStr === '÷' || opStr === 'divided by' || opStr === 'divided';
       return isDiv ? divideResults(l, r) : multiplyResults(l, r);
     },
@@ -429,7 +488,7 @@ export function getGrammarAndSemantics() {
     Power_pow(base, _, exp) {
       const s = this.args.state;
       const b = base.eval(s);
-      return result(Math.pow(b.value, exp.eval(s).value), b.prefix, b.unit, b.unitGroup);
+      return result(Math.pow(b.value, exp.eval(s).value), b.prefix, b.unit, b.unitGroup, b.currencyCode);
     },
 
     Factor_neg(_minus, factor) {
@@ -524,7 +583,7 @@ export function getGrammarAndSemantics() {
     },
 
     VariableRef(name) {
-      return this.args.state.getVariable(name.sourceString.trim()) || result(0);
+      return this.args.state.getVariable(name.sourceString.trim()) ?? noResult();
     },
 
     // --- Aggregation ---
@@ -576,6 +635,9 @@ export function evaluate(input) {
 
   for (const rawLine of input.split('\n')) {
     const line = rawLine.trim();
+
+    // A separator starts a new section for sum and the other aggregations
+    if (line === '---') state.takeEntries();
 
     if (line === '' || line === '---') {
       results.push(null);

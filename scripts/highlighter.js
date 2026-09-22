@@ -20,18 +20,18 @@ const SYMBOL_CHARS = [...new Set(CURRENCY_SYMBOLS.join('').replace(/[a-z]/gi, ''
 const RE_CURRENCY_AMOUNT = new RegExp(
   `(?<!\\w)(${SYMBOLS})(\\d+(?:,\\d+)*(?:\\.\\d+)?[Kk]?)`, 'gi');
 const RE_FRAC_UNIT = new RegExp(`(\\d+\\/\\d+)(${UNITS})\\b`, 'gi');
-const RE_FRAC_SYMBOL = /(\d+\/\d+)(&quot;|')/g;
+const RE_FRAC_SYMBOL = /(\d+\/\d+)(["'])/g;
 const RE_NUM_UNIT = new RegExp(`(?<!["${SYMBOL_CHARS}\\d])(\\d+(?:,\\d+)*(?:\\.\\d+)?)(${UNITS})\\b`, 'gi');
-const RE_NUM_SYMBOL = /(?<!<span[^>]*>)(\d+(?:,\d+)*(?:\.\d+)?)((&quot;)|')/g;
+const RE_NUM_SYMBOL = /(?<!<span[^>]*>)(?<![\d/])(\d+(?:,\d+)*(?:\.\d+)?)(["'])/g;
 const RE_TIME_COLON = /\b(\d{1,2}:\d{2}(?:am|pm)?)\b/gi;
 const RE_TIME_SUFFIX = /\b(\d{1,2}(?:am|pm))\b/gi;
 const RE_PLAIN_NUM = new RegExp(
   `(?<!<span[^>]*>)(?<![.${SYMBOL_CHARS}\\d])(\\d+(?:,\\d+)*(?:\\.\\d+)?[Kk]?)(?![^<]*<\\/span>)`, 'g');
 const RE_NUM_CURRENCY = new RegExp(`(?<!<span[^>]*>)(\\d+(?:,\\d+)*(?:\\.\\d+)?[Kk]?\\s*)(${CODES})\\b`, 'gi');
-const RE_TIMEZONE = new RegExp(`\\b(${ZONES})\\b`, 'g');
+const RE_TIMEZONE = new RegExp(`\\b(${ZONES})\\b`, 'gi');
 const RE_CURRENCY_STANDALONE = new RegExp(`(?<![<\\w])\\b(${CODES})\\b(?![^<]*<\\/span>)`, 'gi');
 const RE_KEYWORD = new RegExp(`\\b(sum|total|now|today|prev|previous|avg|average|minimum|maximum|lowest|highest|count|percentage|percent|pa|${UNITS})\\b`, 'gi');
-const RE_OPERATOR = /\b(plus|minus|times|divided by|divided|and|with|without|at|off|on|of|from now|from|ago|into|in|to|for|as a percentage|as a percent|as|how many|how|compounding|monthly|quarterly|annually|yearly|daily|weekly|what|x)\b/gi;
+const RE_OPERATOR = /\b(plus|minus|times|divided\s+by|divided|and|with|without|at|off|on|of|from now|from|ago|into|in|to|for|as a percentage|as a percent|as|how many|how|compounding|monthly|quarterly|annually|yearly|daily|weekly|what|x)\b/gi;
 
 // Cheaper than counting every tag: find the nearest tag boundary before offset
 function isInsideSpan(original, offset) {

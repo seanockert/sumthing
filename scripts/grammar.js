@@ -16,7 +16,10 @@ const currencyCodes = [...CURRENCY_CODES].map(c => `caseInsensitive<"${c}"> ~aln
 const currencySymbols = CURRENCY_SYMBOLS.map(s =>
   /[a-z]/i.test(s) ? `caseInsensitive<${JSON.stringify(s)}>` : JSON.stringify(s)
 );
-const timezones = TZ_LABELS.map(z => `"${z}" ~alnum`);
+const timezones = TZ_LABELS.map(z => `caseInsensitive<"${z}"> ~alnum`);
+
+// A keyword in any casing, so "Sum" typed on a phone still works
+const kw = (...words) => words.map(w => `caseInsensitive<"${w}"> ~alnum`).join(' | ');
 
 export const grammarSource = String.raw`
 Sumthing {
@@ -52,16 +55,17 @@ Sumthing {
     | Expression toKw Expression isKw whatKw pctQWord    -- percentChange
     | Expression isKw Expression offKw whatKw            -- isPercentOffWhat
 
-  whatKw  = "what" ~alnum
-  ofKw   = "of" ~alnum
-  offKw  = "off" ~alnum
-  pctQWord = "%" | "percent" ~alnum
+  whatKw  = ${kw("what")}
+  ofKw   = ${kw("of")}
+  offKw  = ${kw("off")}
+  onKw   = ${kw("on")}
+  pctQWord = "%" | ${kw("percent")}
 
   RelativeTime
     = Expression fromKw nowKw   -- future
     | Expression agoKw          -- past
 
-  agoKw = "ago" ~alnum
+  agoKw = ${kw("ago")}
 
   // Left-recursive — ohm handles natively, gives left-associative trees
   Expression
@@ -70,8 +74,7 @@ Sumthing {
 
   addOp
     = "+" | "-"
-    | "plus" ~alnum | "minus" ~alnum
-    | "and" ~alnum | "with" ~alnum | "without" ~alnum
+    | ${kw("plus", "minus", "and", "with", "without")}
 
   Term
     = Term mulOp Power                              -- mul
@@ -79,7 +82,10 @@ Sumthing {
 
   mulOp
     = "*" | "/" | "×" | "÷"
-    | "x" ~letter | "times" ~alnum | "divided by" ~alnum | "divided" ~alnum
+    | "x" ~letter | ${kw("times")} | dividedByKw | ${kw("divided")}
+
+  // One rule, so the alternation above keeps a single arity
+  dividedByKw = caseInsensitive<"divided"> " "+ ${kw("by")}
 
   Power
     = Factor "^" Power                              -- pow
@@ -110,38 +116,39 @@ Sumthing {
   // --- Aggregation keywords ---
   Sum
     = sumKw
-  sumKw = "sum" ~alnum | "total" ~alnum
+  sumKw = ${kw("sum", "total")}
 
   Prev
     = prevKw
-  prevKw = "prev" ~alnum | "previous" ~alnum
+  prevKw = ${kw("prev", "previous")}
 
   Average
     = avgKw
-  avgKw = "avg" ~alnum | "average" ~alnum
+  avgKw = ${kw("avg", "average")}
 
   // "min" is minutes, so aggregation uses the long forms only
   Minimum
     = minKw
-  minKw = "minimum" ~alnum | "lowest" ~alnum
+  minKw = ${kw("minimum", "lowest")}
 
   Maximum
     = maxKw
-  maxKw = "maximum" ~alnum | "highest" ~alnum
+  maxKw = ${kw("maximum", "highest")}
 
   Count
     = countKw
-  countKw = "count" ~alnum
+  countKw = ${kw("count")}
 
   // --- Variables ---
+  // Calculation, so "price: $100 in EUR" assigns the converted value
   Variable
-    = varName assignOp Expression
+    = varName assignOp Calculation
 
   assignOp
     = "=" | ":" | isKw
 
   isKw
-    = "is" &(" ")
+    = caseInsensitive<"is"> &(" ")
 
   varName
     = ~reserved nameStart nameRest*
@@ -171,13 +178,13 @@ Sumthing {
 
   // --- Percentages ---
   PercentOff
-    = number "%" "off" ~alnum Expression
+    = number "%" offKw Expression
 
   PercentOf
-    = number "%" "of" ~alnum Expression
+    = number "%" ofKw Expression
 
   PercentOn
-    = number "%" "on" ~alnum Expression
+    = number "%" onKw Expression
 
   // --- Compound Interest ---
   // Duration is an Expression, so "5 years" is a time quantity
@@ -187,25 +194,24 @@ Sumthing {
     | Expression atKw number "%" paKw? compoundingKw? frequencyWord? forKw Expression      -- rateFirst
     | Expression atKw number "%" paKw                                                      -- simple
 
-  atKw = "at" ~alnum
-  paKw = "pa" ~alnum
-  forKw = "for" ~alnum
-  compoundingKw = "compounding" ~alnum
+  atKw = ${kw("at")}
+  paKw = ${kw("pa")}
+  forKw = ${kw("for")}
+  compoundingKw = ${kw("compounding")}
   frequencyWord
-    = "monthly" ~alnum | "quarterly" ~alnum | "annually" ~alnum
-    | "daily" ~alnum | "weekly" ~alnum | "yearly" ~alnum
+    = ${kw("monthly", "quarterly", "annually", "daily", "weekly", "yearly")}
 
   // --- From now / conversion / percentage ---
-  fromKw  = "from" ~alnum
-  nowKw   = "now" ~alnum
-  inKw    = "in" ~alnum
-  intoKw  = "into" ~alnum
-  toKw    = "to" ~alnum
-  asKw    = "as" ~alnum
-  aKw     = "a" ~alnum
-  howKw   = caseInsensitive<"how"> ~alnum
-  manyKw  = caseInsensitive<"many"> ~alnum
-  pctWord = "percentage" ~alnum | "percent" ~alnum | "%"
+  fromKw  = ${kw("from")}
+  nowKw   = ${kw("now")}
+  inKw    = ${kw("in")}
+  intoKw  = ${kw("into")}
+  toKw    = ${kw("to")}
+  asKw    = ${kw("as")}
+  aKw     = ${kw("a")}
+  howKw   = ${kw("how")}
+  manyKw  = ${kw("many")}
+  pctWord = ${kw("percentage", "percent")} | "%"
 
   // --- Units ---
   Quantity
@@ -228,7 +234,7 @@ Sumthing {
     | number ":" number                     -- colon24
     | number ampm                           -- bareAmPm
 
-  ampm = "am" ~alnum | "pm" ~alnum
+  ampm = ${kw("am", "pm")}
 
   timezone
     = ${alternation(timezones)}
@@ -236,7 +242,7 @@ Sumthing {
   // --- Date/Time ---
   DateTime
     = dateKw
-  dateKw = "now" ~alnum | "today" ~alnum
+  dateKw = ${kw("now", "today")}
 
   // --- Comments ---
   Comment
@@ -256,11 +262,11 @@ Sumthing {
     = letter | "_" | "." | "," | "?" | "!" | "'" | "&" | "#"
 
   // --- Reserved words ---
+  // "x" stays lowercase like the operator, so "X" is a valid name
   reserved
-    = ("sum" | "total" | "now" | "today"
-      | "prev" | "previous" | "avg" | "average"
-      | "minimum" | "maximum" | "lowest" | "highest" | "count"
-      | "is" | "x" | "to" | "what") ~alnum
+    = ${kw("sum", "total", "now", "today", "prev", "previous", "avg", "average",
+        "minimum", "maximum", "lowest", "highest", "count", "is", "to", "what")}
+    | "x" ~alnum
     | currencyCode
 
   // --- Number primitives ---
