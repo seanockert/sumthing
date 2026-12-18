@@ -1,6 +1,6 @@
 // Runs the regression cases. Usage: node test/run.js
-import { runGroup } from './harness.js';
-import { CASES, SHAPE_CASES } from './cases.js';
+import { runGroup, evaluate, isNoteLine } from './harness.js';
+import { CASES, SHAPE_CASES, META_CASES, NOTE_CASES } from './cases.js';
 
 let passed = 0;
 const failures = [];
@@ -19,6 +19,17 @@ for (const [group, lines, shape] of SHAPE_CASES) {
     if (shape.test(got[i])) passed++;
     else failures.push({ group, input, expected: String(shape), got: got[i] });
   });
+}
+
+for (const [group, lines, check] of META_CASES) {
+  if (check(evaluate(lines.join('\n')))) passed++;
+  else failures.push({ group, input: lines.join(' | '), expected: 'check to hold', got: 'it did not' });
+}
+
+for (const [line, expected, names] of NOTE_CASES) {
+  const got = isNoteLine(line, names);
+  if (got === expected) passed++;
+  else failures.push({ group: 'isNoteLine', input: line, expected, got });
 }
 
 for (const f of failures) {

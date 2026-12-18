@@ -11,6 +11,20 @@
   <link rel="apple-touch-icon" href="icon-192-filled.png" />
   <link rel="shortcut icon" href="icon-192.png" />
   <link rel="manifest" href="/manifest.json" />
+  <link rel="modulepreload" href="/scripts/app.js" />
+  <link rel="modulepreload" href="/scripts/evaluator.js" />
+  <link rel="modulepreload" href="/scripts/grammar.js" />
+  <link rel="modulepreload" href="/scripts/tables.js" />
+  <link rel="modulepreload" href="/scripts/currency.js" />
+  <link rel="modulepreload" href="/scripts/formatter.js" />
+  <link rel="modulepreload" href="/scripts/highlighter.js" />
+  <link rel="modulepreload" href="/scripts/typing-demo.js" />
+  <link rel="modulepreload" href="/scripts/editor.js" />
+  <link rel="modulepreload" href="/scripts/sound.js" />
+  <link rel="modulepreload" href="/scripts/scrub.js" />
+  <link rel="modulepreload" href="/scripts/keyrow.js" />
+  <link rel="modulepreload" href="/scripts/result-menu.js" />
+  <link rel="modulepreload" href="/scripts/targets.js" />
   <meta property="og:title" content="Sumthing" />
   <meta property="og:image" content="https://sumthing.seanockert.com/share.png"/>
   <meta name="twitter:card" content="https://sumthing.seanockert.com/share.png"/>
@@ -25,7 +39,7 @@
       --font-stack: sans-serif;
       --color-brand: light-dark(hsl(220, 48%, 51%), hsl(220, 61%, 60%));
       --color-brand-alt: light-dark(hsl(220, 61%, 60%), hsl(220, 48%, 51%));
-      --color-green: light-dark(hsl(96, 50%, 40%), hsl(96, 40%, 60%));
+      --color-green: light-dark(hsl(96, 50%, 33%), hsl(96, 40%, 60%));
       --color-text: light-dark(hsl(0, 0%, 10%), hsl(240, 23%, 90%));
       --color-border: light-dark(hsl(0, 0%, 90%), hsl(240, 23%, 22%));
       --color-bg: light-dark(hsl(209, 72%, 98%), hsl(220, 23%, 10%));
@@ -249,6 +263,178 @@
     .hl-keyword  { color: var(--color-hl-keyword); }
     .hl-operator { color: var(--color-hl-operator); }
     .hl-variable { color: var(--color-hl-variable); }
+    /* Colour only: bold would move the caret off the text */
+    .hl-heading  { color: var(--color-brand); }
+
+    textarea::placeholder {
+      color: var(--color-hl-comment);
+    }
+
+    .result-line.related .result-value {
+      color: var(--color-hl-variable);
+    }
+
+    .result-value.changed {
+      animation: result-changed 0.6s ease-out;
+    }
+
+    @keyframes result-changed {
+      from { background-color: color-mix(in srgb, var(--color-hl-variable) 35%, transparent); }
+    }
+
+    .result-error {
+      display: inline;
+      color: var(--color-hl-comment);
+      padding: 0.3rem 0.6rem;
+      border-radius: var(--border-radius);
+      opacity: 0.7;
+    }
+
+    .result-error:hover {
+      opacity: 1;
+    }
+
+    .result-line.is-caret .result-error {
+      visibility: hidden;
+    }
+
+    .is-scrubbing,
+    .is-scrubbing textarea {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+    }
+
+    .is-scrubbing,
+    .is-scrubbing * {
+      cursor: ew-resize !important;
+    }
+
+    .is-scrubbing textarea {
+      caret-color: transparent;
+    }
+
+    .sheet-total {
+      margin-left: var(--padding-quarter);
+      color: var(--color-green);
+    }
+
+    .result-menu {
+      position: fixed;
+      z-index: 50;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 12rem;
+      max-width: min(22rem, 92vw);
+      max-height: min(24rem, 70vh);
+      overflow-y: auto;
+      padding: var(--padding-quarter);
+      background: var(--color-bg);
+      border: 1px solid var(--color-border);
+      border-radius: var(--border-radius);
+      box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.15);
+      font-size: var(--font-size-small);
+      transform-origin: top right;
+      animation: menu-in 0.25s var(--easing-spring);
+    }
+
+    .result-menu.visible {
+      display: flex;
+    }
+
+    @keyframes menu-in {
+      from { opacity: 0; transform: scale(0.94); }
+    }
+
+    .result-menu .menu-item {
+      justify-content: space-between;
+      gap: var(--padding-half);
+      padding: var(--padding-quarter);
+      border-radius: calc(var(--border-radius) / 2);
+      small {
+        color: var(--color-green);
+        font-size: inherit;
+      }
+    }
+
+    .result-menu .menu-item:hover,
+    .result-menu .menu-item:focus-visible {
+      background: var(--color-border);
+      transform: none;
+    }
+
+    .menu-heading {
+      padding: var(--padding-quarter) var(--padding-quarter) 0;
+      color: var(--color-hl-comment);
+    }
+
+    .menu-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+      gap: 2px;
+      .menu-item {
+        justify-content: start;
+        color: var(--color-green);
+      }
+    }
+
+    .key-row {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      display: none;
+      align-items: center;
+      gap: 2px;
+      padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+      background: color-mix(in srgb, var(--color-bg) 92%, var(--color-border));
+      border-top: 1px solid var(--color-border);
+    }
+
+    .key-row.visible {
+      display: flex;
+    }
+
+    .has-key-row {
+      padding-bottom: 3.5rem;
+    }
+
+    .key-row-scroll {
+      display: flex;
+      gap: 2px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      flex: 1;
+      mask-image: linear-gradient(to right, black 90%, transparent 100%);
+    }
+
+    .key {
+      min-width: 2.5rem;
+      height: 2.5rem;
+      padding: 0 0.6rem;
+      border-radius: var(--border-radius);
+      color: var(--color-text);
+      background: var(--color-bg);
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    .key-command {
+      color: var(--color-brand);
+    }
+
+    .key-suggestion {
+      color: var(--color-bg);
+      background: var(--color-brand);
+    }
+
+    .key-action {
+      color: var(--color-bg);
+      background: var(--color-green);
+    }
 
     .sheet-bar {
       overflow-x: auto;
@@ -299,6 +485,22 @@
 
     .toast.visible {
       transform: translateX(-50%) translateY(1rem);
+    }
+
+    .toast {
+      display: flex;
+      align-items: center;
+      gap: var(--padding-half);
+    }
+
+    .toast-action {
+      font-weight: 800;
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+
+    .toast-action[hidden] {
+      display: none;
     }
 
     dialog {
@@ -587,6 +789,10 @@
     }
 
     [data-theme="dark"] .theme-toggle .theme-light { display: flex; }
+    .sound-toggle[data-on="true"] .sound-off,
+    .sound-toggle[data-on="false"] .sound-on {
+      display: none;
+    }
 
     ::view-transition-new(root) {
       mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="white"/></svg>') center / 0 no-repeat;
@@ -670,14 +876,26 @@
   <main class="editor">
     <div class="input-container">
       <div class="highlight-layer" id="highlight" aria-hidden="true"></div>
-      <textarea id="input" spellcheck="false" autocomplete="off" autofocus></textarea>
+      <textarea id="input" spellcheck="false" autocomplete="off" autofocus placeholder="Type some math, like 5km in miles"></textarea>
     </div>
     <div class="output-container" id="output"></div>
   </main>
 
   <nav class="sheet-bar" id="sheetBar"></nav>
 
-  <div class="toast" id="toast">Copied!</div>
+  <div class="toast" id="toast" role="status"><span class="toast-text"></span><button class="toast-action" type="button" hidden></button></div>
+
+  <div class="result-menu" id="resultMenu"></div>
+
+  <div class="key-row" id="keyRow" aria-label="Math keys">
+    <button type="button" class="key key-command" data-command="undo" tabindex="-1" aria-label="Undo">
+      <svg fill="none" stroke="currentColor" stroke-width="2" height="18" width="18" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3"/></svg>
+    </button>
+    <button type="button" class="key key-command" data-command="redo" tabindex="-1" aria-label="Redo">
+      <svg fill="none" stroke="currentColor" stroke-width="2" height="18" width="18" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m15 15 6-6m0 0-6-6m6 6H9a6 6 0 0 0 0 12h3"/></svg>
+    </button>
+    <div class="key-row-scroll"></div>
+  </div>
 
   <dialog id="intro" onclick="if(event.target===this)this.close()">
     <div>
@@ -745,6 +963,28 @@
           <span class="theme-light"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.3m6.4.3-1.6 1.6M21 12h-2.2m-.4 6.4-1.6-1.6m-4.8 2V21m-4.8-4.2-1.6 1.6M5.3 12H3m4.2-4.8L5.6 5.6M15.8 12a3.8 3.8 0 1 1-7.5 0 3.8 3.8 0 0 1 7.5 0"/></svg> Toggle light mode</span>
           <span class="theme-dark"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.7 9.7 0 0 1 18 15.75 9.75 9.75 0 0 1 8.25 6c0-1.33.266-2.597.748-3.752A9.75 9.75 0 0 0 3 11.25 9.75 9.75 0 0 0 12.75 21a9.75 9.75 0 0 0 9.002-5.998"/></svg> Toggle dark mode</span>
         </button>
+        <button class="theme-toggle sound-toggle" id="soundToggle" title="Turn sounds on or off" aria-label="Turn sounds on or off">
+          <span class="sound-on"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.1 5a10 10 0 0 1 0 14m-2.7-2.6a6 6 0 0 0 0-8.8M6.8 8.3 11 4.5v15l-4.2-3.8H4.5a1 1 0 0 1-1-1V9.3a1 1 0 0 1 1-1z"/></svg> Sounds on</span>
+          <span class="sound-off"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m17 9 4 6m0-6-4 6M6.8 8.3 11 4.5v15l-4.2-3.8H4.5a1 1 0 0 1-1-1V9.3a1 1 0 0 1 1-1z"/></svg> Sounds off</span>
+        </button>
+      </section>
+
+      <section>
+        <h3>Notes &amp; headings</h3>
+        <pre><span class="hl-heading"># Trip to Bali</span>
+<span class="hl-comment">Flights are booked</span>
+<span class="hl-variable">Hotel in Bali</span>: <span class="hl-number">$400</span> <span class="hl-comment">// 4 nights</span>
+<span class="hl-variable">Car hire</span>: <span class="hl-number">$60</span> <span class="hl-operator">x</span> <span class="hl-number">3</span>
+<span class="hl-keyword">sum</span> <span class="hl-comment">&rarr; $580</span></pre>
+        <p>A line that is not math is a note. Text after <code>//</code> is a note too. A line that starts with <code>#</code> is a heading, and starts a new total.</p>
+      </section>
+
+      <section>
+        <h3>Tips</h3>
+        <p><strong>Change a number:</strong> hold it still for a moment, then drag left or right. This works with a finger or a mouse. On a keyboard, Alt + &uarr;/&darr; also works.</p>
+        <p><strong>Answers:</strong> tap to copy. Hold or right-click to show it in other units. A <span class="hl-comment">?</span> tells you why a line has no answer.</p>
+        <p><strong>Undo:</strong> tap with two fingers.</p>
+        <p><strong>Move lines to a new sheet:</strong> select them, then press Ctrl/&#8984; + Shift + E or tap <em>Move to new sheet</em> above the keyboard.</p>
       </section>
       
       <section>
@@ -770,7 +1010,7 @@
 <span class="hl-number">$100</span> <span class="hl-operator">to</span> <span class="hl-keyword">GBP</span>
 <span class="hl-number">AU$100</span> <span class="hl-operator">in</span> <span class="hl-keyword">JPY</span> <span class="hl-comment">&rarr; or $100 AUD</span></pre>
         <p>A bare <span class="hl-number">$</span> means your own currency, based on your timezone. Other currencies keep their label, so <span class="hl-number">100 USD</span> shows as <span class="hl-number">US$100.00</span>.</p>
-        <p>20 currencies: USD, EUR, GBP, AUD, CAD, NZD, JPY, CHF, CNY, INR, SGD, HKD, KRW, SEK, NOK, DKK, BRL, ZAR, MXN, THB</p>
+        <p>40 currencies: USD, EUR, GBP, AUD, CAD, NZD, JPY, CHF, CNY, INR, SGD, HKD, KRW, SEK, NOK, DKK, BRL, ZAR, MXN, THB, IDR, MYR, PHP, VND, TWD, PLN, CZK, HUF, ILS, AED, SAR, ARS, CLP, EGP, NGN, KES, PKR, BDT, ISK, RON</p>
       </section>
 
       <section>
@@ -792,12 +1032,17 @@
 <span class="hl-number">1.5</span><span class="hl-keyword">tbsp</span> <span class="hl-operator">in</span> <span class="hl-keyword">grams</span>
 <span class="hl-number">2</span> <span class="hl-keyword">lb</span> <span class="hl-operator">in</span> <span class="hl-keyword">kg</span>
 <span class="hl-number">3</span> <span class="hl-keyword">sqft</span> <span class="hl-operator">in</span> <span class="hl-keyword">sqm</span></pre>
-        <p><strong>Length:</strong> mm, cm, m, km, inch, ft, yard, mile<br>
+        <p><strong>Length:</strong> um, mm, cm, m, km, inch, ft, yard, mile, nmi<br>
         <strong>Mass:</strong> mg, g, kg, oz, lb, stone, tonne<br>
         <strong>Area:</strong> sqm, sqft, acre, hectare, sqkm, sqmi<br>
         <strong>Volume:</strong> tsp, tbsp, floz, cup, pint, quart, l, gallon, ml<br>
         <strong>Speed:</strong> km/h, mph, m/s, ft/s, kn/knot<br>
         <strong>Data:</strong> b, kb, mb, gb, tb<br>
+        <strong>Data rate:</strong> bps, kbps, Mbps, Gbps<br>
+        <strong>Energy:</strong> J, kJ, cal, kcal, Wh, kWh<br>
+        <strong>Power:</strong> W, kW, hp<br>
+        <strong>Pressure:</strong> kPa, bar, psi, atm<br>
+        <strong>Angle:</strong> deg, rad<br>
         <strong>Temp:</strong> celsius, fahrenheit, kelvin</p>
       </section>
 
@@ -808,14 +1053,24 @@
 <span class="hl-keyword">today</span>
 <span class="hl-number">5</span> <span class="hl-keyword">days</span> <span class="hl-operator">from now</span>
 <span class="hl-number">5</span> <span class="hl-keyword">days</span> <span class="hl-operator">ago</span>
-<span class="hl-keyword">days</span> <span class="hl-operator">in</span> <span class="hl-number">2025</span> <span class="hl-comment">&rarr; 365</span></pre>
+<span class="hl-keyword">days</span> <span class="hl-operator">in</span> <span class="hl-number">2025</span> <span class="hl-comment">&rarr; 365</span>
+<span class="hl-number">3pm</span> <span class="hl-operator">in</span> <span class="hl-keyword">Tokyo</span> <span class="hl-comment">&rarr; cities work too</span>
+<span class="hl-keyword">days</span> <span class="hl-operator">until</span> <span class="hl-number">25</span> <span class="hl-keyword">Dec</span>
+<span class="hl-number">1</span> <span class="hl-keyword">Mar</span> <span class="hl-operator">+</span> <span class="hl-number">30</span> <span class="hl-keyword">days</span>
+<span class="hl-number">9am</span> <span class="hl-operator">to</span> <span class="hl-number">5:30pm</span> <span class="hl-comment">&rarr; 8.5 hr</span></pre>
       </section>
 
       <section>
         <h3>More</h3>
         <pre><span class="hl-number">$1000</span> <span class="hl-operator">for</span> <span class="hl-number">5</span> <span class="hl-keyword">years</span> <span class="hl-operator">at</span> <span class="hl-number">3%</span> <span class="hl-operator">monthly</span>
 <span class="hl-number">$1000</span> <span class="hl-operator">at</span> <span class="hl-number">5%</span> <span class="hl-operator">for</span> <span class="hl-number">18</span> <span class="hl-keyword">months</span>
-<span class="hl-keyword">prev</span> <span class="hl-operator">+</span> <span class="hl-number">5</span> <span class="hl-comment">&rarr; previous result</span></pre>
+<span class="hl-keyword">prev</span> <span class="hl-operator">+</span> <span class="hl-number">5</span> <span class="hl-comment">&rarr; previous result</span>
+<span class="hl-number">$4.50</span>/<span class="hl-keyword">kg</span> <span class="hl-operator">*</span> <span class="hl-number">300g</span> <span class="hl-comment">&rarr; $1.35</span>
+<span class="hl-number">$1200</span> <span class="hl-operator">per</span> <span class="hl-keyword">month</span> <span class="hl-operator">in</span> <span class="hl-keyword">year</span>
+<span class="hl-keyword">sqrt</span>(<span class="hl-number">16</span>) <span class="hl-operator">+</span> <span class="hl-keyword">pi</span>
+<span class="hl-number">10</span> <span class="hl-operator">mod</span> <span class="hl-number">3</span>
+<span class="hl-number">$2M</span> <span class="hl-operator">+</span> <span class="hl-number">1.5</span> <span class="hl-keyword">billion</span></pre>
+        <p>Also <span class="hl-keyword">round</span>, <span class="hl-keyword">floor</span>, <span class="hl-keyword">ceil</span>, <span class="hl-keyword">abs</span>, <span class="hl-keyword">log</span>, <span class="hl-keyword">ln</span> and <span class="hl-number">1e6</span>.</p>
       </section>
 
       <section><p>Made by <a href="https://seanockert.com">Seano</a></p></section>
@@ -828,7 +1083,7 @@
       <path fill="#456dbe" d="M93.8 37.6q-4.5 0-4.5-1l-1-19.8-6 20q-.3.6-3.5.6t-3.3-.5l-6.3-20.3-.7 19.7q0 .7-1.9 1a24 24 0 0 1-5.4.1q-2.4-.3-2.3-1.2l1.1-32Q60 3 66.1 3q1.8 0 4.4.3t2.9 1L79 19.8l4.9-15.6Q84.3 3 90.7 3q1.9 0 4.4.3 2.7.1 2.6.9l1.5 32.3q0 .6-2 .8zM43.9 4q0-1 5.3-1 5.5 0 5.5 1v22.6q0 5-3.7 8.2A15 15 0 0 1 41 38q-6.4 0-10.5-3.3a11 11 0 0 1-4-8.8V4q0-1 5.4-1t5.5 1v22.3q0 1 1 1.5 1.1.6 2.3.6T43 28t1-1.6zM2.3 25.5l3.3 2q2.3 1.3 4.4 1.3t2.2-1.6q0-.8-.6-1.3t-2.2-1.4l-2.4-1L4.8 22a9 9 0 0 1-2-2 12 12 0 0 1-2-7.1q0-4.5 3.3-7.3 3.3-3 8.6-3 3.6 0 6.6.8 3 .6 3.1 2v.2q0 1.8-1 4.4a9 9 0 0 1-1.6 3q-3.1-1.7-5.7-1.7-2.5 0-2.5 1.8 0 1 1.8 1.9l2.9 1.4 2 1.1q1.2.7 2.5 2a9 9 0 0 1 2.6 6.4q0 5.3-2.9 8.7-3 3.3-9 3.4-3 0-5.5-.5-2.4-.5-4.2-2A4 4 0 0 1 0 32.2q0-2 .7-4a6 6 0 0 1 1.6-2.6"/>
     </symbol>
   </svg>
-  <script src="scripts/ohm.min.js"></script>
+  <script defer src="scripts/ohm.min.js"></script>
   <script type="module" src="scripts/app.js"></script>
   <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/service-worker.js'); }</script>
 </body>

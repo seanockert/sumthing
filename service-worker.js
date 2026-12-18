@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sumthing-009';
+const CACHE_NAME = 'sumthing-012';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -14,6 +14,12 @@ const urlsToCache = [
   '/scripts/grammar.js',
   '/scripts/tables.js',
   '/scripts/typing-demo.js',
+  '/scripts/editor.js',
+  '/scripts/keyrow.js',
+  '/scripts/result-menu.js',
+  '/scripts/scrub.js',
+  '/scripts/sound.js',
+  '/scripts/targets.js',
 ];
 
 self.addEventListener('install', (event) => {

@@ -1,5 +1,6 @@
-import { UNIT_SPELLINGS, TZ_LABELS } from './tables.js';
+import { UNIT_SPELLINGS, TZ_LABELS, TZ_CITIES } from './tables.js';
 import { CURRENCY_CODES, CURRENCY_SYMBOLS } from './currency.js';
+import { isNoteLine, commentStart } from './evaluator.js';
 
 function escapeHtml(str) {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -10,7 +11,7 @@ const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 // Generated from the same tables the grammar uses, longest alternative first
 const UNITS = UNIT_SPELLINGS.map(escapeRe).join('|');
 const CODES = [...CURRENCY_CODES].join('|');
-const ZONES = TZ_LABELS.join('|');
+const ZONES = [...TZ_LABELS, ...TZ_CITIES.map(escapeRe)].join('|');
 
 // Same symbols the grammar uses; the bare chars feed the lookbehinds below
 const SYMBOLS = CURRENCY_SYMBOLS.map(escapeRe).join('|');
@@ -30,20 +31,39 @@ const RE_PLAIN_NUM = new RegExp(
 const RE_NUM_CURRENCY = new RegExp(`(?<!<span[^>]*>)(\\d+(?:,\\d+)*(?:\\.\\d+)?[Kk]?\\s*)(${CODES})\\b`, 'gi');
 const RE_TIMEZONE = new RegExp(`\\b(${ZONES})\\b`, 'gi');
 const RE_CURRENCY_STANDALONE = new RegExp(`(?<![<\\w])\\b(${CODES})\\b(?![^<]*<\\/span>)`, 'gi');
-const RE_KEYWORD = new RegExp(`\\b(sum|total|now|today|prev|previous|avg|average|minimum|maximum|lowest|highest|count|percentage|percent|pa|${UNITS})\\b`, 'gi');
-const RE_OPERATOR = /\b(plus|minus|times|divided\s+by|divided|and|with|without|at|off|on|of|from now|from|ago|into|in|to|for|as a percentage|as a percent|as|how many|how|compounding|monthly|quarterly|annually|yearly|daily|weekly|what|x)\b/gi;
+const EXTRA_KEYWORDS = 'sqrt|round|floor|ceil|abs|log|ln|pi|thousand|million|billion|trillion|bn|'
+  + 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+const RE_KEYWORD = new RegExp(`\\b(sum|total|now|today|prev|previous|avg|average|minimum|maximum|lowest|highest|count|percentage|percent|pa|${EXTRA_KEYWORDS}|${UNITS})\\b`, 'gi');
+const RE_OPERATOR = /\b(plus|minus|times|divided\s+by|divided|and|with|without|at|off|on|of|from now|from|ago|into|in|to|for|as a percentage|as a percent|as|how many|how|compounding|monthly|quarterly|annually|yearly|daily|weekly|what|until|per|mod|x)\b/gi;
 
 // Cheaper than counting every tag: find the nearest tag boundary before offset
 function isInsideSpan(original, offset) {
   return original.lastIndexOf('<span', offset) > original.lastIndexOf('</span>', offset);
 }
 
-export function highlightLine(line, definedVars) {
+// A half-typed caret line keeps math colours instead of turning grey
+export function highlightLine(line, definedVars, isCaretLine = false) {
   if (!line) return '\n';
 
-  // Comments and quoted notes colour the whole line
-  if (/^\s*(\/\/|")/.test(line)) {
+  if (/^\s*#/.test(line)) {
+    return `<span class="hl-heading">${escapeHtml(line)}</span>\n`;
+  }
+
+  // Comments, quoted notes and non-math lines colour the whole line
+  if (/^\s*(\/\/|")/.test(line) || (!isCaretLine && isNoteLine(line, definedVars))) {
     return `<span class="hl-comment">${escapeHtml(line)}</span>\n`;
+  }
+
+  const cut = commentStart(line);
+  if (cut > 0) {
+    const head = highlightLine(line.slice(0, cut), definedVars, true).slice(0, -1);
+    return `${head}<span class="hl-comment">${escapeHtml(line.slice(cut))}</span>\n`;
+  }
+
+  const label = line.match(/^([a-zA-Z][^:"]*\s[^:"]*?)(\s*:)(?!\d)/);
+  if (label) {
+    const rest = highlightLine(line.slice(label[0].length), definedVars, true);
+    return `<span class="hl-variable">${escapeHtml(label[1])}</span>${label[2]}${rest}`;
   }
 
   let result = escapeHtml(line);
@@ -99,12 +119,12 @@ export function highlightLine(line, definedVars) {
   return result + '\n';
 }
 
-export function highlightAll(input) {
+export function highlightAll(input, caretLine = -1) {
   const definedVars = new Set();
   definedVars.pattern = null;
   let lastSize = 0;
 
-  return input.split('\n').map(line => {
+  return input.split('\n').map((line, i) => {
     // Collect variable definitions as we go, so later lines can reference them
     const assign = line.match(/^(\w+)\s*(?:[=:]|\s+is\s)/);
     if (assign) definedVars.add(assign[1]);
@@ -116,6 +136,6 @@ export function highlightAll(input) {
       definedVars.pattern = new RegExp(`\\b(${names.join('|')})\\b`, 'g');
       lastSize = definedVars.size;
     }
-    return highlightLine(line, definedVars);
+    return highlightLine(line, definedVars, i === caretLine);
   }).join('');
 }

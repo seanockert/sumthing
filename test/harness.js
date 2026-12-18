@@ -17,6 +17,9 @@ const TEST_RATES = {
   usd: 1, eur: 0.5, gbp: 0.4, aud: 2, cad: 1.25, nzd: 2.5, jpy: 100, chf: 0.8,
   cny: 8, inr: 80, sgd: 1.6, hkd: 8, krw: 1000, sek: 10, nok: 10, dkk: 5,
   brl: 5, zar: 20, mxn: 20,
+  idr: 16000, myr: 4, php: 50, vnd: 25000, twd: 30, pln: 4, czk: 20, huf: 400, ils: 4,
+  aed: 4, sar: 4, ars: 1000, clp: 900, egp: 50, ngn: 1500, kes: 130, pkr: 280, bdt: 120,
+  isk: 140, ron: 5,
 };
 
 const store = new Map([
@@ -32,7 +35,7 @@ globalThis.localStorage = {
 
 vm.runInThisContext(fs.readFileSync(path.join(scriptsDir, 'ohm.min.js'), 'utf8'));
 
-const { evaluate } = await import(path.join(scriptsDir, 'evaluator.js'));
+const { evaluate, isNoteLine } = await import(path.join(scriptsDir, 'evaluator.js'));
 const { formatResult } = await import(path.join(scriptsDir, 'formatter.js'));
 const { fetchRates } = await import(path.join(scriptsDir, 'currency.js'));
 
@@ -41,6 +44,8 @@ await fetchRates();
 
 // Evaluates one group as a single document, so variables and sums carry across
 // its lines the way they do in a sheet.
+export { evaluate, isNoteLine };
+
 export function runGroup(lines) {
   const results = evaluate(lines.join('\n'));
   return results.map(res => (res ? formatResult(res) : ''));

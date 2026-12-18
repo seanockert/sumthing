@@ -7,11 +7,16 @@
 export const UNIT_GROUPS = {
   mass:   { mg: 0.001, g: 1, oz: 28.349523125, lb: 453.59237, stone: 6350.29318, kg: 1000, t: 1e6 },
   volume: { ml: 1, tsp: 5, tbsp: 15, floz: 29.5735, cup: 236.588, pint: 473.176, quart: 946.353, l: 1000, gallon: 3785.41 },
-  length: { mm: 1, cm: 10, m: 1000, km: 1000000, inch: 25.4, ft: 304.8, yd: 914.4, mi: 1609344 },
+  length: { um: 0.001, mm: 1, cm: 10, m: 1000, km: 1000000, inch: 25.4, ft: 304.8, yd: 914.4, mi: 1609344, nmi: 1852000 },
   area:   { sqm: 1, sqft: 0.09290304, acre: 4046.8564224, ha: 10000, sqkm: 1e6, sqmi: 2589988.110336 },
   data:   { b: 1, kb: 1024, mb: 1048576, gb: 1073741824, tb: 1099511627776 },
   time:   { ms: 0.001, sec: 1, min: 60, hr: 3600, day: 86400, week: 604800, month: 2629800, year: 31557600 },
   speed:  { kph: 1, mph: 1.60934, mps: 3.6, fps: 1.09728, knot: 1.852 },
+  energy: { j: 1, kj: 1000, cal: 4.184, kcal: 4184, wh: 3600, kwh: 3.6e6 },
+  power:  { w: 1, kw: 1000, hp: 745.7 },
+  pressure: { kpa: 1, bar: 100, psi: 6.894757, atm: 101.325 },
+  angle:  { deg: 1, rad: 180 / Math.PI },
+  datarate: { bps: 1, kbps: 1000, mbps: 1e6, gbps: 1e9 },
 };
 
 export const TEMP_CONVERSIONS = {
@@ -41,6 +46,7 @@ const SPELLINGS = {
   l: ['litres', 'litre', 'liters', 'liter', 'l'],
   gallon: ['gallons', 'gallon', 'gal'],
   // length
+  um: ['micrometres', 'micrometers', 'micrometre', 'micrometer', 'um'],
   mm: ['millimetres', 'millimeters', 'mm'],
   cm: ['centimetres', 'centimeters', 'cm'],
   m: ['metres', 'meters', 'metre', 'meter', 'm'],
@@ -49,6 +55,7 @@ const SPELLINGS = {
   ft: ['feet', 'foot', 'ft'],
   yd: ['yards', 'yard', 'yd'],
   mi: ['miles', 'mile', 'mi'],
+  nmi: ['nautical miles', 'nautical mile', 'nmi'],
   // area
   sqm: ['square metres', 'square meters', 'square metre', 'square meter', 'sqm', 'm2'],
   sqft: ['square feet', 'square foot', 'sqft', 'ft2'],
@@ -78,6 +85,30 @@ const SPELLINGS = {
   mps: ['metres per second', 'meters per second', 'metre per second', 'meter per second', 'm/s', 'mps'],
   fps: ['feet per second', 'foot per second', 'ft/s', 'fps'],
   knot: ['knots', 'knot', 'kn'],
+  // energy
+  j: ['joules', 'joule', 'J'],
+  kj: ['kilojoules', 'kilojoule', 'kJ'],
+  cal: ['cal'],
+  kcal: ['kilocalories', 'kilocalorie', 'kcal'],
+  wh: ['watt hours', 'watt hour', 'Wh'],
+  kwh: ['kilowatt hours', 'kilowatt hour', 'kWh'],
+  // power
+  w: ['watts', 'watt', 'W'],
+  kw: ['kilowatts', 'kilowatt', 'kW'],
+  hp: ['horsepower', 'hp'],
+  // pressure
+  kpa: ['kilopascals', 'kilopascal', 'kPa'],
+  bar: ['bars', 'bar'],
+  psi: ['psi'],
+  atm: ['atmospheres', 'atmosphere', 'atm'],
+  // angle
+  deg: ['degrees', 'degree', 'deg'],
+  rad: ['radians', 'radian', 'rad'],
+  // data rate
+  bps: ['bps'],
+  kbps: ['kbps'],
+  mbps: ['mbps'],
+  gbps: ['gbps'],
   // temperature
   c: ['celsius', 'c'],
   f: ['fahrenheit', 'f'],
@@ -85,15 +116,15 @@ const SPELLINGS = {
   k: ['kelvin'],
 };
 
-// Single letters stay case-sensitive so "5M" isn't read as metres
-export const LOWERCASE_ONLY = new Set(['m', 'f', 'c']);
+// Single letters match exact case, so "5M" isn't read as metres
+export const EXACT_CASE = new Set(['m', 'f', 'c', 'W', 'J']);
 
 // Quote marks are handled as bare terminals, not spellings
 export const SYMBOL_UNITS = { '"': 'inch', "'": 'ft' };
 
 const ALIASES = {};
 for (const [canonical, spellings] of Object.entries(SPELLINGS)) {
-  for (const s of spellings) ALIASES[s] = canonical;
+  for (const s of spellings) ALIASES[s.toLowerCase()] = canonical;
 }
 Object.assign(ALIASES, SYMBOL_UNITS);
 
@@ -120,6 +151,11 @@ const AUTO_UNITS = {
   mass: ['mg', 'g', 'kg', 't'],
   length: ['mm', 'cm', 'm', 'km'],
   area: ['sqm', 'ha', 'sqkm'],
+  time: ['ms', 'sec', 'min', 'hr'],
+  energy: ['j', 'kj', 'kwh'],
+  power: ['w', 'kw'],
+  pressure: ['kpa'],
+  angle: ['deg'],
 };
 
 // Pre-sorted by scale descending, for picking the most readable unit
@@ -137,7 +173,13 @@ export const UNIT_DISPLAY = {
   kph: 'km/h', mps: 'm/s', fps: 'ft/s',
   sqm: 'm²', sqft: 'ft²', sqkm: 'km²', sqmi: 'mi²',
   c: '°C', f: '°F', k: 'K',
+  um: 'µm', j: 'J', kj: 'kJ', wh: 'Wh', kwh: 'kWh', w: 'W', kw: 'kW', kpa: 'kPa',
+  deg: '°', mbps: 'Mbps', gbps: 'Gbps',
 };
+
+export function unitLabel(unit) {
+  return UNIT_DISPLAY[unit] || unit;
+}
 
 export const TZ_MAP = {
   UTC:  'UTC',
@@ -171,3 +213,12 @@ export const TZ_MAP = {
 
 // Longest first so EEST matches before EST
 export const TZ_LABELS = Object.keys(TZ_MAP).sort((a, b) => b.length - a.length || a.localeCompare(b));
+
+export const CITY_ZONES = new Map();
+for (const zone of Intl.supportedValuesOf?.('timeZone') ?? []) {
+  if (zone.startsWith('Etc/') || !zone.includes('/')) continue;
+  const name = zone.split('/').pop().replace(/_/g, ' ');
+  if (!CITY_ZONES.has(name.toLowerCase())) CITY_ZONES.set(name.toLowerCase(), { zone, name });
+}
+export const TZ_CITIES = [...CITY_ZONES.values()].map(c => c.name)
+  .sort((a, b) => b.length - a.length || a.localeCompare(b));

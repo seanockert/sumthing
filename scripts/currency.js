@@ -2,6 +2,8 @@ export const CURRENCY_CODES = new Set([
   'usd', 'eur', 'gbp', 'aud', 'cad', 'nzd', 'jpy', 'chf',
   'cny', 'inr', 'sgd', 'hkd', 'krw', 'sek', 'nok', 'dkk',
   'brl', 'zar', 'mxn', 'thb',
+  'idr', 'myr', 'php', 'vnd', 'twd', 'pln', 'czk', 'huf', 'ils', 'aed',
+  'sar', 'ars', 'clp', 'egp', 'ngn', 'kes', 'pkr', 'bdt', 'isk', 'ron',
 ]);
 
 // Shared symbols: yours wins if it's in the family, otherwise the first
@@ -32,13 +34,16 @@ const CODE_TO_PREFIX = {
 };
 
 // Quoted without cents
-export const ZERO_DECIMAL_CODES = new Set(['jpy', 'krw']);
+export const ZERO_DECIMAL_CODES = new Set(['jpy', 'krw', 'idr', 'vnd', 'clp', 'isk']);
 
 const REGION_TO_CURRENCY = {
   AU: 'aud', US: 'usd', GB: 'gbp', NZ: 'nzd', CA: 'cad',
   JP: 'jpy', CH: 'chf', CN: 'cny', IN: 'inr', SG: 'sgd',
   HK: 'hkd', KR: 'krw', SE: 'sek', NO: 'nok', DK: 'dkk',
   BR: 'brl', ZA: 'zar', MX: 'mxn', TH: 'thb',
+  ID: 'idr', MY: 'myr', PH: 'php', VN: 'vnd', TW: 'twd', PL: 'pln', CZ: 'czk',
+  HU: 'huf', IL: 'ils', AE: 'aed', SA: 'sar', AR: 'ars', CL: 'clp', EG: 'egp',
+  NG: 'ngn', KE: 'kes', PK: 'pkr', BD: 'bdt', IS: 'isk', RO: 'ron',
   // Eurozone
   DE: 'eur', FR: 'eur', IT: 'eur', ES: 'eur', NL: 'eur',
   BE: 'eur', AT: 'eur', IE: 'eur', PT: 'eur', FI: 'eur',
@@ -164,4 +169,10 @@ export function convertCurrency(amount, fromCode, toCode) {
   const toRate = ratesCache[toCode];
   if (fromRate == null || toRate == null) return null;
   return amount / fromRate * toRate;
+}
+
+export function missingRateMessage(...codes) {
+  if (!ratesCache) return 'Exchange rates not loaded';
+  const missing = codes.find(c => ratesCache[c] == null) ?? codes[0];
+  return `No exchange rate for ${missing.toUpperCase()}`;
 }

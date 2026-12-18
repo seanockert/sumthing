@@ -1,5 +1,5 @@
 // Formatter — converts Result objects to display strings
-import { UNIT_DISPLAY } from './tables.js';
+import { unitLabel } from './tables.js';
 import { currencyPrefix, ZERO_DECIMAL_CODES } from './currency.js';
 
 const currencyFormatter = new Intl.NumberFormat('en-US', {
@@ -26,12 +26,14 @@ function formatNumber(value) {
   return numberFormatter.format(value);
 }
 
+const PLURAL_UNITS = new Set(['day', 'week', 'month', 'year']);
+
 export function formatResult(res) {
   if (!res || res.value === undefined) return '';
   if (res.timezone) {
     return formatTimeInZone(new Date(res.value), res.timezone.iana, res.timezone.label);
   }
-  if (res.isDate) return formatDate(new Date(res.value));
+  if (res.isDate) return (res.dateOnly ? formatDay : formatDate)(new Date(res.value));
 
   // Divide by zero and the like
   if (!Number.isFinite(res.value)) return '';
@@ -44,7 +46,8 @@ export function formatResult(res) {
       ? wholeCurrencyFormatter.format(res.value)
       : currencyFormatter.format(res.value);
     const prefix = currencyPrefix(res.currencyCode);
-    return prefix ? prefix + format : format + ' ' + res.currencyCode.toUpperCase();
+    const rate = res.per ? '/' + unitLabel(res.per) : '';
+    return (prefix ? prefix + format : format + ' ' + res.currencyCode.toUpperCase()) + rate;
   }
   if (res.prefix) return res.prefix + currencyFormatter.format(res.value);
 
@@ -53,9 +56,11 @@ export function formatResult(res) {
 
   // Quantity with units
   if (res.unit) {
-    const display = UNIT_DISPLAY[res.unit] || res.unit;
-    const sep = (display === '"' || display === "'") ? '' : ' ';
-    return formatNumber(res.value) + sep + display;
+    const number = formatNumber(res.value);
+    let display = unitLabel(res.unit);
+    if (PLURAL_UNITS.has(res.unit) && number !== '1') display += 's';
+    const sep = ['"', "'", '°'].includes(display) ? '' : ' ';
+    return number + sep + display;
   }
 
   return formatNumber(res.value);
@@ -77,12 +82,13 @@ function formatTimeInZone(date, ianaZone, label) {
   return fmt.format(date).toLowerCase() + ' ' + label;
 }
 
+function formatDay(date) {
+  return `${date.getDate()}/${date.getMonth() + 1}/${date.getFullYear()}`;
+}
+
 function formatDate(date) {
-  const day = date.getDate();
-  const month = date.getMonth() + 1;
-  const year = date.getFullYear();
   const minutes = date.getMinutes().toString().padStart(2, '0');
   const ampm = date.getHours() >= 12 ? 'pm' : 'am';
   const hours = date.getHours() % 12 || 12;
-  return `${day}/${month}/${year} ${hours}:${minutes} ${ampm}`;
+  return `${formatDay(date)} ${hours}:${minutes} ${ampm}`;
 }

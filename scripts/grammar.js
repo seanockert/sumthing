@@ -1,4 +1,4 @@
-import { UNIT_SPELLINGS, LOWERCASE_ONLY, TZ_LABELS } from './tables.js';
+import { UNIT_SPELLINGS, EXACT_CASE, TZ_LABELS, TZ_CITIES } from './tables.js';
 import { CURRENCY_CODES, CURRENCY_SYMBOLS } from './currency.js';
 
 // Build an ordered alternation of terminals for a lexical rule
@@ -8,7 +8,7 @@ function alternation(items, indent = '    ') {
 
 // Single letters stay case-sensitive; everything else matches any casing
 const unitSuffixes = UNIT_SPELLINGS.map(s =>
-  LOWERCASE_ONLY.has(s) ? `"${s}" ~alnum` : `caseInsensitive<${JSON.stringify(s)}> ~alnum`
+  EXACT_CASE.has(s) ? `"${s}" ~alnum` : `caseInsensitive<${JSON.stringify(s)}> ~alnum`
 );
 
 const currencyCodes = [...CURRENCY_CODES].map(c => `caseInsensitive<"${c}"> ~alnum`);
@@ -16,7 +16,7 @@ const currencyCodes = [...CURRENCY_CODES].map(c => `caseInsensitive<"${c}"> ~aln
 const currencySymbols = CURRENCY_SYMBOLS.map(s =>
   /[a-z]/i.test(s) ? `caseInsensitive<${JSON.stringify(s)}>` : JSON.stringify(s)
 );
-const timezones = TZ_LABELS.map(z => `caseInsensitive<"${z}"> ~alnum`);
+const timezones = [...TZ_LABELS, ...TZ_CITIES].map(z => `caseInsensitive<${JSON.stringify(z)}> ~alnum`);
 
 // A keyword in any casing, so "Sum" typed on a phone still works
 const kw = (...words) => words.map(w => `caseInsensitive<"${w}"> ~alnum`).join(' | ');
@@ -25,6 +25,7 @@ export const grammarSource = String.raw`
 Sumthing {
   Line
     = Comment
+    | Label
     | CompoundInterest
     | RelativeTime
     | TimezoneConversion
@@ -45,7 +46,9 @@ Sumthing {
     | Expression asKw aKw? pctWord                   -- asPercent
     | Expression asKw currencyCode                   -- asCurrency
     | Expression asKw unitSuffix                     -- asConversion
+    | Expression convKw rateSep unitSuffix            -- rateConversion
     | howKw manyKw unitSuffix inKw Expression          -- howManyConversion
+    | unitSuffix untilKw Expression                   -- until
     | unitSuffix inKw Expression                      -- reverseConversion
     | Expression
 
@@ -55,6 +58,8 @@ Sumthing {
     | Expression toKw Expression isKw whatKw pctQWord    -- percentChange
     | Expression isKw Expression offKw whatKw            -- isPercentOffWhat
 
+  convKw = ${kw("in", "into", "to", "as")}
+  untilKw = ${kw("until")}
   whatKw  = ${kw("what")}
   ofKw   = ${kw("of")}
   offKw  = ${kw("off")}
@@ -82,7 +87,7 @@ Sumthing {
 
   mulOp
     = "*" | "/" | "×" | "÷"
-    | "x" ~letter | ${kw("times")} | dividedByKw | ${kw("divided")}
+    | "x" ~letter | ${kw("times", "mod")} | dividedByKw | ${kw("divided")}
 
   // One rule, so the alternation above keeps a single arity
   dividedByKw = caseInsensitive<"divided"> " "+ ${kw("by")}
@@ -94,11 +99,15 @@ Sumthing {
   Factor
     = "-" Factor                                    -- neg
     | "(" Expression ")"                            -- paren
+    | FunctionCall
+    | TimeSpan
+    | dateLit
     | PercentOff
     | PercentOf
     | PercentOn
     | Percent
     | Quantity
+    | Rate
     | CurrencyWithCode
     | Currency
     | NumberLit
@@ -108,7 +117,16 @@ Sumthing {
     | Minimum
     | Maximum
     | Count
+    | DateRef
     | VariableRef
+
+  FunctionCall
+    = fnName "(" Expression ")"
+
+  fnName = ${kw("sqrt", "round", "floor", "ceil", "abs", "log", "ln")}
+
+  DateRef
+    = dateKw
 
   Percent
     = number "%"
@@ -140,6 +158,12 @@ Sumthing {
   countKw = ${kw("count")}
 
   // --- Variables ---
+  Label
+    = labelText ":" Calculation end
+
+  labelText
+    = letter (~(" " | ":") any)* " " (~":" any)+
+
   // Calculation, so "price: $100 in EUR" assigns the converted value
   Variable
     = varName assignOp Calculation
@@ -162,10 +186,20 @@ Sumthing {
   // --- Currency ---
   // Optional symbol: in "$100 AUD" the code wins
   CurrencyWithCode
-    = currencySymbol? number kSuffix? currencyCode
+    = currencySymbol? number scaleSuffix? currencyCode
 
   Currency
-    = currencySymbol number kSuffix?
+    = currencySymbol number scaleSuffix?
+
+  Rate
+    = RateAmount rateSep unitSuffix
+
+  RateAmount
+    = CurrencyWithCode
+    | Currency
+
+  rateSep
+    = "/" | ${kw("per")}
 
   currencySymbol
     = ${alternation(currencySymbols)}
@@ -173,8 +207,10 @@ Sumthing {
   currencyCode
     = ${alternation(currencyCodes)}
 
-  kSuffix
-    = "K" | "k"
+  scaleSuffix
+    = ${kw("trillion", "billion", "million", "thousand", "bn")}
+    | "M" ~alnum
+    | "K" | "k"
 
   // --- Percentages ---
   PercentOff
@@ -222,11 +258,12 @@ Sumthing {
   fracQuantity = number "/" number unitSuffix
 
   NumberLit
-    = number kSuffix?
+    = number scaleSuffix?
 
   // --- Timezone Conversion ---
   TimezoneConversion
     = timeLiteral timezone inKw timezone    -- convert
+    | timeLiteral inKw timezone             -- convertLocal
     | dateKw inKw timezone                  -- nowInTz
 
   timeLiteral
@@ -239,10 +276,25 @@ Sumthing {
   timezone
     = ${alternation(timezones)}
 
+  TimeSpan
+    = timeLiteral toKw timeLiteral
+
   // --- Date/Time ---
   DateTime
-    = dateKw
+    = dateKw end
   dateKw = ${kw("now", "today")}
+
+  dateLit
+    = dayNum gap monthName dateYear?     -- dmy
+    | monthName gap dayNum dateYear?     -- mdy
+
+  dayNum = digit digit?
+  gap = " "+
+  dateYear = gap digit digit digit digit ~alnum
+  monthName
+    = ${kw("january", "february", "march", "april", "june", "july", "august", "september",
+        "october", "november", "december", "sept", "jan", "feb", "mar", "apr", "may", "jun",
+        "jul", "aug", "sep", "oct", "nov", "dec")}
 
   // --- Comments ---
   Comment
@@ -271,10 +323,14 @@ Sumthing {
 
   // --- Number primitives ---
   number
-    = digit digit? digit? ("," digit digit digit)+ "." digit+   -- commaDecimal
+    = digit+ "." digit+ exponent                                 -- sciDecimal
+    | digit+ exponent                                            -- sciWhole
+    | digit digit? digit? ("," digit digit digit)+ "." digit+   -- commaDecimal
     | digit+ "." digit+                                          -- decimal
     | digit digit? digit? ("," digit digit digit)+               -- commaWhole
     | digit+                                                      -- whole
+
+  exponent = ("e" | "E") ("+" | "-")? digit+
 
   // --- Unit suffixes (generated from tables.js, longest spelling first) ---
   unitSuffix
